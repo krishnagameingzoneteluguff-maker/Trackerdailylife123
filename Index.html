@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrindTracker Final</title>
+
+<style>
+body { margin:0; font-family:sans-serif; background:#0f172a; color:white; text-align:center; }
+
+input, select, button {
+  width:90%; padding:12px; margin-top:10px;
+  border:none; border-radius:10px;
+}
+
+button { background:#22c55e; color:white; }
+
+.card {
+  background:#1e293b;
+  padding:15px;
+  border-radius:12px;
+  margin:15px;
+}
+
+.log {
+  background:#020617;
+  padding:10px;
+  margin-top:10px;
+  border-radius:10px;
+}
+
+.del-btn { background:#ef4444; margin-top:5px; }
+
+.nav {
+  position:fixed;
+  bottom:0;
+  width:100%;
+  background:#020617;
+  display:flex;
+  justify-content:space-around;
+}
+
+.nav button { background:none; color:white; }
+
+.streak { color:#22c55e; }
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="loginPage">
+<h2>🔐 Login</h2>
+<input id="user" placeholder="Username">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="login()">Enter</button>
+</div>
+
+<!-- APP -->
+<div id="app" style="display:none;">
+
+<h2>🔥 GrindTracker</h2>
+<h3 class="streak" id="streak"></h3>
+<h4 id="stats"></h4>
+
+<div id="home">
+<div class="card">
+
+<input type="time" id="start">
+<select id="startampm"><option>AM</option><option>PM</option></select>
+
+<input type="time" id="end">
+<select id="endampm"><option>AM</option><option>PM</option></select>
+
+<input id="task" placeholder="Task">
+
+<button onclick="addTask()">Add Task</button>
+<button onclick="aiSuggest()">🤖 AI Suggest</button>
+
+</div>
+</div>
+
+<div id="history" style="display:none;">
+<div class="card">
+<div id="logs"></div>
+</div>
+</div>
+
+<div id="analytics" style="display:none;">
+<div class="card">
+<h3>📊 Analytics</h3>
+<div id="analysis"></div>
+</div>
+</div>
+
+</div>
+
+<!-- NAV -->
+<div class="nav">
+<button onclick="showTab('home')">🏠</button>
+<button onclick="showTab('history')">📜</button>
+<button onclick="showTab('analytics')">📊</button>
+</div>
+
+<script>
+
+// LOGIN (NO BUG)
+function login(){
+  let u = user.value.trim();
+  let p = pass.value.trim();
+
+  if(!u || !p) return alert("Enter details");
+
+  if(p === "1234"){
+    loginPage.style.display="none";
+    app.style.display="block";
+  } else {
+    alert("Wrong password (use 1234)");
+  }
+}
+
+// STORAGE
+let today = new Date().toDateString();
+let data = JSON.parse(localStorage.getItem("data")) || {};
+
+// STREAK
+let streak = localStorage.getItem("streak") || 0;
+let last = localStorage.getItem("last");
+
+if(last !== today){
+  streak++;
+  localStorage.setItem("streak", streak);
+  localStorage.setItem("last", today);
+}
+streak.innerText = "🔥 Streak: " + streak;
+
+// TIME
+function convertTo24(t,a){
+  let [h,m]=t.split(":").map(Number);
+  if(a==="PM" && h!==12) h+=12;
+  if(a==="AM" && h===12) h=0;
+  return h+":"+m;
+}
+
+function format12(t){
+  let [h,m]=t.split(":").map(Number);
+  let ap=h>=12?"PM":"AM";
+  let hr=h%12||12;
+  return hr+":"+m+" "+ap;
+}
+
+// HOURS
+function calcHours(s,e){
+  let [sh,sm]=s.split(":").map(Number);
+  let [eh,em]=e.split(":").map(Number);
+
+  let start = sh + sm/60;
+  let end = eh + em/60;
+
+  if(end < start) end += 24;
+
+  return (end-start).toFixed(1);
+}
+
+// ADD TASK
+function addTask(){
+  let s=convertTo24(start.value,startampm.value);
+  let e=convertTo24(end.value,endampm.value);
+  let t=task.value;
+
+  if(!s||!e||!t) return alert("Fill");
+
+  if(!data[today]) data[today]=[];
+
+  let hrs = calcHours(s,e);
+
+  data[today].push({s,e,t,hrs});
+
+  localStorage.setItem("data",JSON.stringify(data));
+
+  display();
+  showStats();
+}
+
+// DELETE
+function del(d,i){
+  data[d].splice(i,1);
+  localStorage.setItem("data",JSON.stringify(data));
+  display();
+  showStats();
+}
+
+// DISPLAY
+function display(){
+  logs.innerHTML="";
+  Object.keys(data).reverse().forEach(d=>{
+    logs.innerHTML+=`<b>${d}</b>`;
+    data[d].forEach((x,i)=>{
+      logs.innerHTML+=`
+      <div class="log">
+      ${format12(x.s)} - ${format12(x.e)} (${x.hrs}h)<br>
+      ${x.t}
+      <button class="del-btn" onclick="del('${d}',${i})">Delete</button>
+      </div>`;
+    });
+  });
+}
+
+// STATS
+function showStats(){
+  let total=0;
+  Object.values(data).forEach(day=>{
+    day.forEach(x=> total+=parseFloat(x.hrs));
+  });
+  stats.innerText = "⏱ Total Hours: " + total.toFixed(1);
+}
+
+// ANALYTICS
+function showAnalytics(){
+  let text="";
+  Object.keys(data).forEach(d=>{
+    let dayTotal=0;
+    data[d].forEach(x=> dayTotal+=parseFloat(x.hrs));
+    text += `<div>${d}: ${dayTotal.toFixed(1)} hrs</div>`;
+  });
+  analysis.innerHTML=text;
+}
+
+// NAV
+function showTab(t){
+  home.style.display=t==="home"?"block":"none";
+  history.style.display=t==="history"?"block":"none";
+  analytics.style.display=t==="analytics"?"block":"none";
+
+  if(t==="history") display();
+  if(t==="analytics") showAnalytics();
+}
+
+// AI
+function aiSuggest(){
+  let totalToday = (data[today]||[]).reduce((a,b)=>a+parseFloat(b.hrs),0);
+
+  let msg = totalToday < 4 ? "🔥 Work more"
+           : totalToday < 8 ? "⚡ Good"
+           : "💯 Excellent";
+
+  alert("🤖 " + msg);
+}
+
+display();
+showStats();
+
+</script>
+
+</body>
+</html>
